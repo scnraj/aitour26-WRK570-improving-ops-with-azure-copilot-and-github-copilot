@@ -4,6 +4,9 @@ FROM python:3.12.7-alpine
 # Set the working directory to /app
 WORKDIR /app
 
+# Create a non-root user for the application runtime
+RUN addgroup -S app && adduser -S app -G app
+
 # Set the build argument for the app version number
 ARG APP_VERSION=0.1.0
 
@@ -11,16 +14,22 @@ ARG APP_VERSION=0.1.0
 COPY requirements.txt .
 
 # Install the dependencies
-RUN pip install --no-cache-dir -r requirements.txt
+RUN python -m pip install --upgrade pip \
+    && pip install --no-cache-dir -r requirements.txt
 
 # Copy the rest of the application code into the container
-COPY . .
+COPY --chown=app:app . .
 
 # Expose port 5001 for the FastAPI application
 EXPOSE 5001
 
-# Set the environment variable for the app version number
-ENV APP_VERSION=$APP_VERSION
+# Runtime environment settings
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    APP_VERSION=${APP_VERSION}
+
+# Run as non-root user
+USER app
 
 # Start the FastAPI application
 CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "5001"]

@@ -17,6 +17,7 @@ on:
 permissions:
   contents: read
   packages: write
+  security-events: write
 
 jobs:
   publish-container-image:
@@ -66,3 +67,40 @@ jobs:
             org.opencontainers.image.source=${{ github.repositoryUrl }}
             org.opencontainers.image.created=${{ steps.set-variables.outputs.CREATED }}
             org.opencontainers.image.revision=${{ steps.set-variables.outputs.VERSION }}
+
+  security-scan:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.12'
+
+      - name: Install security tooling
+        run: |
+          python -m pip install --upgrade pip
+          pip install bandit pip-audit
+
+      - name: Run dependency scanning with pip-audit
+        run: |
+          pip-audit -r src/ai-service/requirements.txt
+
+      - name: Run static security linting with Bandit
+        run: |
+          bandit -r src/ai-service
+
+      - name: Build local image for container vulnerability scanning
+        run: |
+          docker build -t ai-service:security-scan -f src/ai-service/Dockerfile src/ai-service
+
+      - name: Scan container image for vulnerabilities with Trivy
+        uses: aquasecurity/trivy-action@v0.30.0
+        with:
+          image-ref: ai-service:security-scan
+          scan-type: image
+          format: table
+          exit-code: 1
